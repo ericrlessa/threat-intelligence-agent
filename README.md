@@ -1,0 +1,113 @@
+# Threat Intelligence Agent
+
+A chatbot designed to assist cybersecurity professionals with Threat Intelligence investigations. It queries indicators of compromise (IOCs) using VirusTotal and AlienVault OTX APIs.
+
+## Features
+
+- **Modern Web Interface**: Clean, intuitive chat interface built with Flask
+- **LangChain Agent**: Intelligent agent that decides which tools to use based on user queries
+- **Multiple IOC Types Supported**:
+  - IP addresses (VirusTotal)
+  - Domains (AlienVault OTX)
+  - Hostnames (AlienVault OTX)
+  - URLs (AlienVault OTX)
+  - File hashes - MD5, SHA1, SHA256 (AlienVault OTX)
+  - CVEs (AlienVault OTX)
+
+## Setup
+
+### Prerequisites
+
+- Python 3.8 or higher
+- API keys for:
+  - OpenAI (for GPT-4o-mini or other models)
+  - VirusTotal
+  - AlienVault OTX
+
+### Installation
+
+1. Clone the repository and navigate to the project directory:
+```bash
+cd threat-intelligence-agent
+```
+
+2. Create a virtual environment:
+```bash
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+```
+
+3. Install dependencies:
+```bash
+pip install -r requirements.txt
+```
+
+4. Create a `.env` file from the example:
+```bash
+cp .env.example .env
+```
+
+5. Edit the `.env` file and add your API keys:
+```
+OPENAI_API_KEY=your_openai_api_key_here
+VIRUSTOTAL_API_KEY=your_virustotal_api_key_here
+ALIENVAULT_API_KEY=your_alienvault_api_key_here
+```
+
+### Running the Application
+
+Start the Flask web server:
+```bash
+python app.py
+```
+
+The application will be available at `http://localhost:5000`
+
+## Usage Examples
+
+Ask the chatbot about IOCs:
+
+- "Check IP address 8.8.8.8"
+- "Is domain example.com malicious?"
+- "Look up URL https://suspicious-site.com"
+- "Check file hash 44d88612fea8a8f36de82e1278abb02f"
+- "Tell me about CVE-2021-44228"
+
+## Configuration
+
+The LLM model can be changed in the `.env` file:
+```
+LLM_MODEL=gpt-4o-mini
+LLM_TEMPERATURE=0.3
+```
+
+You can replace `gpt-4o-mini` with other OpenAI models or configure it to use different providers by modifying `agent/threat_intel_agent.py`.
+
+## Project Structure
+
+```
+threat-intelligence-agent/
+├── app.py                      # Flask application
+├── config.py                   # Configuration management
+├── requirements.txt            # Python dependencies
+├── .env.example               # Example environment variables
+├── agent/
+│   └── threat_intel_agent.py # LangChain agent implementation
+├── tools/
+│   ├── virustotal_tool.py     # VirusTotal API tool
+│   └── alienvault_tools.py    # AlienVault OTX API tools
+├── templates/
+│   └── index.html             # Web interface HTML
+└── static/
+    └── style.css              # Web interface styles
+```
+
+## Security Notes
+
+- Never commit the `.env` file to version control
+- API keys are loaded from environment variables
+- The `.gitignore` file prevents sensitive files from being committed
+
+## License
+
+This project is for educational and professional cybersecurity use.
