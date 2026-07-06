@@ -102,6 +102,11 @@ body {
     font-weight: 600;
     cursor: pointer;
     transition: transform 0.2s, box-shadow 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 160px;
+    justify-content: center;
 }
 
 #export-button:hover {
@@ -114,9 +119,48 @@ body {
 }
 
 #export-button:disabled {
-    background: #ccc;
+    background: #94a3b8;
     cursor: not-allowed;
     transform: none;
+}
+
+.button-spinner {
+    display: inline-block;
+}
+
+.spinner-icon {
+    width: 20px;
+    height: 20px;
+    animation: rotate 1s linear infinite;
+}
+
+.spinner-circle {
+    fill: none;
+    stroke: white;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-dasharray: 50;
+    stroke-dashoffset: 0;
+    animation: dash 1.5s ease-in-out infinite;
+    transform-origin: center;
+}
+
+@keyframes rotate {
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes dash {
+    0% {
+        stroke-dashoffset: 50;
+    }
+    50% {
+        stroke-dashoffset: 12.5;
+    }
+    100% {
+        stroke-dashoffset: 50;
+    }
 }
 
 #export-status {

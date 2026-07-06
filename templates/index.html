@@ -21,7 +21,14 @@
             <div class="export-form">
                 <label for="export-date">Select Date:</label>
                 <input type="date" id="export-date" />
-                <button id="export-button" type="button">Download Excel</button>
+                <button id="export-button" type="button">
+                    <span class="button-text">Download Excel</span>
+                    <span class="button-spinner" style="display: none;">
+                        <svg class="spinner-icon" viewBox="0 0 24 24">
+                            <circle class="spinner-circle" cx="12" cy="12" r="10"></circle>
+                        </svg>
+                    </span>
+                </button>
                 <span id="export-status"></span>
             </div>
         </div>
@@ -147,6 +154,12 @@
                 return;
             }
 
+            // Show loading spinner in button
+            const buttonText = exportButton.querySelector('.button-text');
+            const buttonSpinner = exportButton.querySelector('.button-spinner');
+            buttonText.style.display = 'none';
+            buttonSpinner.style.display = 'inline-block';
+
             exportButton.disabled = true;
             exportStatus.textContent = 'Generating Excel file...';
             exportStatus.className = 'loading';
@@ -184,6 +197,12 @@
                 exportStatus.className = 'error';
                 console.error('Export error:', error);
             } finally {
+                // Hide loading spinner in button
+                const buttonText = exportButton.querySelector('.button-text');
+                const buttonSpinner = exportButton.querySelector('.button-spinner');
+                buttonText.style.display = 'inline';
+                buttonSpinner.style.display = 'none';
+
                 exportButton.disabled = false;
                 setTimeout(() => {
                     exportStatus.textContent = '';
