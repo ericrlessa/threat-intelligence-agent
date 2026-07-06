@@ -13,6 +13,19 @@
             <p>Query IOCs: IP addresses, domains, URLs, file hashes, and CVEs</p>
         </div>
 
+        <div class="export-section">
+            <div class="export-header">
+                <h2>📊 Export Updated IOCs</h2>
+                <p>Download IOCs updated on a specific date as Excel file</p>
+            </div>
+            <div class="export-form">
+                <label for="export-date">Select Date:</label>
+                <input type="date" id="export-date" />
+                <button id="export-button" type="button">Download Excel</button>
+                <span id="export-status"></span>
+            </div>
+        </div>
+
         <div class="chat-container" id="chat-container">
             <div class="message assistant">
                 <div class="message-content">
@@ -40,6 +53,13 @@
         const chatForm = document.getElementById('chat-form');
         const userInput = document.getElementById('user-input');
         const sendButton = document.getElementById('send-button');
+        const exportDateInput = document.getElementById('export-date');
+        const exportButton = document.getElementById('export-button');
+        const exportStatus = document.getElementById('export-status');
+
+        // Set default date to today
+        const today = new Date().toISOString().split('T')[0];
+        exportDateInput.value = today;
 
         let loadingElement = null;
 
@@ -114,6 +134,60 @@
             } finally {
                 sendButton.disabled = false;
                 userInput.focus();
+            }
+        });
+
+        // Export IOCs functionality
+        exportButton.addEventListener('click', async () => {
+            const selectedDate = exportDateInput.value;
+
+            if (!selectedDate) {
+                exportStatus.textContent = 'Please select a date';
+                exportStatus.className = 'error';
+                return;
+            }
+
+            exportButton.disabled = true;
+            exportStatus.textContent = 'Generating Excel file...';
+            exportStatus.className = 'loading';
+
+            try {
+                const response = await fetch('/export-iocs', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ date: selectedDate })
+                });
+
+                if (response.ok) {
+                    // Download the file
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `IOCs_${selectedDate}.xlsx`;
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    document.body.removeChild(a);
+
+                    exportStatus.textContent = 'Download complete!';
+                    exportStatus.className = 'success';
+                } else {
+                    const errorData = await response.json();
+                    exportStatus.textContent = errorData.error || 'Error exporting IOCs';
+                    exportStatus.className = 'error';
+                }
+            } catch (error) {
+                exportStatus.textContent = 'Connection error. Please try again.';
+                exportStatus.className = 'error';
+                console.error('Export error:', error);
+            } finally {
+                exportButton.disabled = false;
+                setTimeout(() => {
+                    exportStatus.textContent = '';
+                }, 5000);
             }
         });
 

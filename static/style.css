@@ -43,6 +43,99 @@ body {
     margin-top: 5px;
 }
 
+.export-section {
+    background: #f9fafb;
+    border-bottom: 2px solid #e0e0e0;
+    padding: 20px;
+}
+
+.export-header {
+    margin-bottom: 15px;
+}
+
+.export-header h2 {
+    font-size: 18px;
+    color: #333;
+    font-weight: 600;
+}
+
+.export-header p {
+    font-size: 13px;
+    color: #666;
+    margin-top: 5px;
+}
+
+.export-form {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.export-form label {
+    font-size: 14px;
+    color: #333;
+    font-weight: 500;
+}
+
+#export-date {
+    padding: 10px 14px;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 14px;
+    transition: border-color 0.3s;
+    cursor: pointer;
+}
+
+#export-date:focus {
+    outline: none;
+    border-color: #667eea;
+}
+
+#export-button {
+    padding: 10px 24px;
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+#export-button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(16, 185, 129, 0.4);
+}
+
+#export-button:active {
+    transform: translateY(0);
+}
+
+#export-button:disabled {
+    background: #ccc;
+    cursor: not-allowed;
+    transform: none;
+}
+
+#export-status {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+#export-status.loading {
+    color: #667eea;
+}
+
+#export-status.success {
+    color: #10b981;
+}
+
+#export-status.error {
+    color: #ef4444;
+}
+
 .chat-container {
     flex: 1;
     padding: 20px;
