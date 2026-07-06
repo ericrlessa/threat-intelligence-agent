@@ -93,10 +93,20 @@
                         <span></span>
                         <span></span>
                     </div>
+                    <div class="progress-text">Analyzing your request...</div>
                 </div>
             `;
             chatContainer.appendChild(loadingElement);
             chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        function updateLoadingMessage(message) {
+            if (loadingElement) {
+                const progressText = loadingElement.querySelector('.progress-text');
+                if (progressText) {
+                    progressText.textContent = message;
+                }
+            }
         }
 
         function hideLoading() {
@@ -118,6 +128,7 @@
             showLoading();
 
             try {
+                // Start the chat request
                 const response = await fetch('/chat', {
                     method: 'POST',
                     headers: {
@@ -127,18 +138,48 @@
                 });
 
                 const data = await response.json();
-                hideLoading();
 
-                if (data.response) {
-                    addMessage(data.response, false);
+                if (data.session_id) {
+                    // Connect to event stream for progress updates
+                    const eventSource = new EventSource(`/chat/stream/${data.session_id}`);
+
+                    eventSource.onmessage = (event) => {
+                        const message = JSON.parse(event.data);
+
+                        if (message.type === 'progress') {
+                            updateLoadingMessage(message.message);
+                        } else if (message.type === 'complete') {
+                            hideLoading();
+                            addMessage(message.response, false);
+                            eventSource.close();
+                            sendButton.disabled = false;
+                            userInput.focus();
+                        } else if (message.type === 'error') {
+                            hideLoading();
+                            addMessage('Sorry, I encountered an error processing your request.', false);
+                            eventSource.close();
+                            sendButton.disabled = false;
+                            userInput.focus();
+                        }
+                    };
+
+                    eventSource.onerror = () => {
+                        hideLoading();
+                        addMessage('Sorry, there was a connection error. Please try again.', false);
+                        eventSource.close();
+                        sendButton.disabled = false;
+                        userInput.focus();
+                    };
                 } else {
+                    hideLoading();
                     addMessage('Sorry, I encountered an error processing your request.', false);
+                    sendButton.disabled = false;
+                    userInput.focus();
                 }
             } catch (error) {
                 hideLoading();
                 addMessage('Sorry, there was a connection error. Please try again.', false);
                 console.error('Error:', error);
-            } finally {
                 sendButton.disabled = false;
                 userInput.focus();
             }
