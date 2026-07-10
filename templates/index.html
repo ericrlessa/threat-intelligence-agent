@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Intelligence Assistant</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        .radio-group { margin-bottom: 15px; display: flex; gap: 15px; }
+        .radio-label { display: flex; align-items: center; gap: 5px; cursor: pointer; font-weight: bold; }
+        .date-inputs-container { display: flex; gap: 15px; align-items: center; margin-bottom: 15px; }
+        .input-block { display: flex; flex-direction: column; gap: 5px; }
+        .input-block label { font-size: 0.9rem; color: #555; }
+        .export-form input[type="date"] { padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 1rem; }
+    </style>
 </head>
 <body>
     <div class="container">
@@ -16,19 +24,46 @@
         <div class="export-section">
             <div class="export-header">
                 <h2>📊 Export Updated IOCs</h2>
-                <p>Download IOCs updated on a specific date as Excel file</p>
+                <p>Download Excel sheet of IOCs updated on your chosen timeframe (Max 5 consecutive days).</p>
             </div>
-            <div class="export-form">
-                <label for="export-date">Select Date:</label>
-                <input type="date" id="export-date" />
-                <button id="export-button" type="button">
-                    <span class="button-text">Download Excel</span>
-                    <span class="button-spinner" style="display: none;">
-                        <svg class="spinner-icon" viewBox="0 0 24 24">
-                            <circle class="spinner-circle" cx="12" cy="12" r="10"></circle>
-                        </svg>
-                    </span>
-                </button>
+            
+            <div class="export-form" style="display: block;">
+                <!-- Step 1: Choose Single or Range -->
+                <div class="radio-group">
+                    <label class="radio-label">
+                        <input type="radio" name="export-mode" value="single" checked> Single Date
+                    </label>
+                    <label class="radio-label">
+                        <input type="radio" name="export-mode" value="range"> Date Range
+                    </label>
+                </div>
+
+                <!-- Step 2: Dynamic Calendar Pickers -->
+                <div class="date-inputs-container">
+                    <div class="input-block" id="single-date-block">
+                        <label for="export-date">Select Date:</label>
+                        <input type="date" id="export-date" />
+                    </div>
+                    
+                    <div class="input-block" id="start-date-block" style="display: none;">
+                        <label for="start-date">Start Date:</label>
+                        <input type="date" id="start-date" />
+                    </div>
+                    
+                    <div class="input-block" id="end-date-block" style="display: none;">
+                        <label for="end-date">End Date:</label>
+                        <input type="date" id="end-date" />
+                    </div>
+
+                    <button id="export-button" type="button" style="margin-top: auto;">
+                        <span class="button-text">Download Excel</span>
+                        <span class="button-spinner" style="display: none;">
+                            <svg class="spinner-icon" viewBox="0 0 24 24" style="width:14px; height:14px;">
+                                <circle class="spinner-circle" cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3"></circle>
+                            </svg>
+                        </span>
+                    </button>
+                </div>
                 <span id="export-status"></span>
             </div>
         </div>
@@ -60,24 +95,50 @@
         const chatForm = document.getElementById('chat-form');
         const userInput = document.getElementById('user-input');
         const sendButton = document.getElementById('send-button');
+        
+        // New interactive layout elements
+        const radioButtons = document.querySelectorAll('input[name="export-mode"]');
+        const singleDateBlock = document.getElementById('single-date-block');
+        const startDateBlock = document.getElementById('start-date-block');
+        const endDateBlock = document.getElementById('end-date-block');
+        
         const exportDateInput = document.getElementById('export-date');
+        const startDateInput = document.getElementById('start-date');
+        const endDateInput = document.getElementById('end-date');
+        
         const exportButton = document.getElementById('export-button');
         const exportStatus = document.getElementById('export-status');
 
-        // Set default date to today
+        // Set default calendar pickers to today's date
         const today = new Date().toISOString().split('T')[0];
         exportDateInput.value = today;
+        startDateInput.value = today;
+        endDateInput.value = today;
+
+        // Toggle layout view based on Radio Button selection
+        radioButtons.forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                if (e.target.value === 'single') {
+                    singleDateBlock.style.display = 'flex';
+                    startDateBlock.style.display = 'none';
+                    endDateBlock.style.display = 'none';
+                } else {
+                    singleDateBlock.style.display = 'none';
+                    startDateBlock.style.display = 'flex';
+                    endDateBlock.style.display = 'flex';
+                }
+                exportStatus.textContent = '';
+            });
+        });
 
         let loadingElement = null;
 
         function addMessage(content, isUser = false) {
             const messageDiv = document.createElement('div');
             messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
-
             const contentDiv = document.createElement('div');
             contentDiv.className = 'message-content';
             contentDiv.textContent = content;
-
             messageDiv.appendChild(contentDiv);
             chatContainer.appendChild(messageDiv);
             chatContainer.scrollTop = chatContainer.scrollHeight;
@@ -86,16 +147,7 @@
         function showLoading() {
             loadingElement = document.createElement('div');
             loadingElement.className = 'message assistant';
-            loadingElement.innerHTML = `
-                <div class="loading active">
-                    <div class="loading-dots">
-                        <span></span>
-                        <span></span>
-                        <span></span>
-                    </div>
-                    <div class="progress-text">Analyzing your request...</div>
-                </div>
-            `;
+            loadingElement.innerHTML = `<div class="loading active"><div class="loading-dots"><span></span><span></span><span></span></div><div class="progress-text">Analyzing your request...</div></div>`;
             chatContainer.appendChild(loadingElement);
             chatContainer.scrollTop = chatContainer.scrollHeight;
         }
@@ -103,22 +155,16 @@
         function updateLoadingMessage(message) {
             if (loadingElement) {
                 const progressText = loadingElement.querySelector('.progress-text');
-                if (progressText) {
-                    progressText.textContent = message;
-                }
+                if (progressText) progressText.textContent = message;
             }
         }
 
         function hideLoading() {
-            if (loadingElement) {
-                loadingElement.remove();
-                loadingElement = null;
-            }
+            if (loadingElement) { loadingElement.remove(); loadingElement = null; }
         }
 
         chatForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-
             const message = userInput.value.trim();
             if (!message) return;
 
@@ -128,126 +174,126 @@
             showLoading();
 
             try {
-                // Start the chat request
                 const response = await fetch('/chat', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ message: message })
                 });
-
                 const data = await response.json();
 
                 if (data.session_id) {
-                    // Connect to event stream for progress updates
                     const eventSource = new EventSource(`/chat/stream/${data.session_id}`);
-
                     eventSource.onmessage = (event) => {
                         const message = JSON.parse(event.data);
-
                         if (message.type === 'progress') {
                             updateLoadingMessage(message.message);
                         } else if (message.type === 'complete') {
-                            hideLoading();
-                            addMessage(message.response, false);
-                            eventSource.close();
-                            sendButton.disabled = false;
-                            userInput.focus();
+                            hideLoading(); addMessage(message.response, false); eventSource.close(); sendButton.disabled = false; userInput.focus();
                         } else if (message.type === 'error') {
-                            hideLoading();
-                            addMessage('Sorry, I encountered an error processing your request.', false);
-                            eventSource.close();
-                            sendButton.disabled = false;
-                            userInput.focus();
+                            hideLoading(); addMessage('Sorry, I encountered an error processing your request.', false); eventSource.close(); sendButton.disabled = false; userInput.focus();
                         }
                     };
-
                     eventSource.onerror = () => {
-                        hideLoading();
-                        addMessage('Sorry, there was a connection error. Please try again.', false);
-                        eventSource.close();
-                        sendButton.disabled = false;
-                        userInput.focus();
+                        hideLoading(); addMessage('Sorry, there was a connection error. Please try again.', false); eventSource.close(); sendButton.disabled = false; userInput.focus();
                     };
                 } else {
-                    hideLoading();
-                    addMessage('Sorry, I encountered an error processing your request.', false);
-                    sendButton.disabled = false;
-                    userInput.focus();
+                    hideLoading(); addMessage('Sorry, I encountered an error processing your request.', false); sendButton.disabled = false; userInput.focus();
                 }
             } catch (error) {
-                hideLoading();
-                addMessage('Sorry, there was a connection error. Please try again.', false);
-                console.error('Error:', error);
-                sendButton.disabled = false;
-                userInput.focus();
+                hideLoading(); addMessage('Sorry, there was a connection error. Please try again.', false); console.error('Error:', error); sendButton.disabled = false; userInput.focus();
             }
         });
 
-        // Export IOCs functionality
+        // Smart Mechanical Multi-Date Logic Handler
         exportButton.addEventListener('click', async () => {
-            const selectedDate = exportDateInput.value;
+            const selectedMode = document.querySelector('input[name="export-mode"]:checked').value;
+            let datesArray = [];
 
-            if (!selectedDate) {
-                exportStatus.textContent = 'Please select a date';
-                exportStatus.className = 'error';
-                return;
+            if (selectedMode === 'single') {
+                const singleDate = exportDateInput.value;
+                if (!singleDate) {
+                    exportStatus.textContent = 'Please select a date.';
+                    exportStatus.style.color = 'red';
+                    return;
+                }
+                datesArray.push(singleDate);
+            } else {
+                // Time calculations for Consecutive Date Ranges
+                const startStr = startDateInput.value;
+                const endStr = endDateInput.value;
+
+                if (!startStr || !endStr) {
+                    exportStatus.textContent = 'Please select both start and end dates.';
+                    exportStatus.style.color = 'red';
+                    return;
+                }
+
+                const startObj = new Date(startStr);
+                const endObj = new Date(endStr);
+
+                if (endObj < startObj) {
+                    exportStatus.textContent = 'Error: End date cannot be earlier than start date.';
+                    exportStatus.style.color = 'red';
+                    return;
+                }
+
+                // Loop through days to calculate consecutive entries and count length
+                let currentLoopDate = new Date(startObj);
+                while (currentLoopDate <= endObj) {
+                    datesArray.push(currentLoopDate.toISOString().split('T')[0]);
+                    currentLoopDate.setDate(currentLoopDate.getDate() + 1);
+                }
+
+                // Block range selections that are larger than 5 consecutive calendar days
+                if (datesArray.length > 5) {
+                    exportStatus.textContent = `Error: Selected range is ${datesArray.length} days. Maximum allowed is 5 consecutive days.`;
+                    exportStatus.style.color = 'red';
+                    return;
+                }
             }
 
-            // Show loading spinner in button
+            // Show loading animation elements
             const buttonText = exportButton.querySelector('.button-text');
             const buttonSpinner = exportButton.querySelector('.button-spinner');
             buttonText.style.display = 'none';
             buttonSpinner.style.display = 'inline-block';
-
             exportButton.disabled = true;
             exportStatus.textContent = 'Generating Excel file...';
-            exportStatus.className = 'loading';
+            exportStatus.style.color = 'orange';
 
             try {
                 const response = await fetch('/export-iocs', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({ date: selectedDate })
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ dates: datesArray })
                 });
 
                 if (response.ok) {
-                    // Download the file
                     const blob = await response.blob();
                     const url = window.URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
-                    a.download = `IOCs_${selectedDate}.xlsx`;
+                    a.download = selectedMode === 'single' ? `IOCs_${datesArray[0]}.xlsx` : `IOCs_Range_${datesArray[0]}_to_${datesArray[datesArray.length-1]}.xlsx`;
                     document.body.appendChild(a);
                     a.click();
                     window.URL.revokeObjectURL(url);
-                    document.body.removeChild(a);
+                    a.remove();
 
                     exportStatus.textContent = 'Download complete!';
-                    exportStatus.className = 'success';
+                    exportStatus.style.color = 'green';
                 } else {
                     const errorData = await response.json();
                     exportStatus.textContent = errorData.error || 'Error exporting IOCs';
-                    exportStatus.className = 'error';
+                    exportStatus.style.color = 'red';
                 }
             } catch (error) {
                 exportStatus.textContent = 'Connection error. Please try again.';
-                exportStatus.className = 'error';
+                exportStatus.style.color = 'red';
                 console.error('Export error:', error);
             } finally {
-                // Hide loading spinner in button
-                const buttonText = exportButton.querySelector('.button-text');
-                const buttonSpinner = exportButton.querySelector('.button-spinner');
                 buttonText.style.display = 'inline';
                 buttonSpinner.style.display = 'none';
-
                 exportButton.disabled = false;
-                setTimeout(() => {
-                    exportStatus.textContent = '';
-                }, 5000);
             }
         });
 
