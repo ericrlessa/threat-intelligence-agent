@@ -61,6 +61,26 @@ class IOCExportService:
                 raise Exception(f"Error fetching IOCs from AlienVault: {str(e)}")
 
         return all_pulses
+    
+    def fetch_iocs_for_multiple_dates(self, date_list: list) -> list:
+        """
+        Fetch all IOCs updated across multiple specified dates.
+
+        Args:
+            date_list: List of date strings in format YYYY-MM-DD
+
+        Returns:
+            Combined list of all pulses for all dates specified
+        """
+        combined_pulses = []
+        
+        # Sort dates to ensure the oldest dates are processed first
+        for date_str in sorted(date_list):
+            pulses = self.fetch_iocs_for_date(date_str)
+            combined_pulses.extend(pulses)
+            
+        return combined_pulses
+
 
     def generate_excel(self, pulses: list, date_str: str) -> BytesIO:
         """
