@@ -7,6 +7,7 @@ import json
 import time
 from threading import Thread
 from queue import Queue
+from io import BytesIO  # We added this line to handle the Excel file download
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = Config.SECRET_KEY
@@ -112,31 +113,59 @@ def chat_stream(session_id):
 
 @app.route('/export-iocs', methods=['POST'])
 def export_iocs():
-    """Export IOCs updated on a specific date to Excel."""
+    """Export IOCs updated on specific multiple dates to Excel (Max 5 days)."""
     try:
-        data = request.get_json()
-        date_str = data.get('date', '')
+        data = request.get_json() or {}
+        
+        # Check for multiple dates first, fall back to a single date string
+        date_list = data.get('dates', [])
+        single_date = data.get('date', '')
 
-        if not date_str:
-            return jsonify({'error': 'No date provided'}), 400
+        # If they only passed a single date string, turn it into a list automatically
+        if single_date and not date_list:
+            date_list = [single_date]
 
-        # Validate date format
-        try:
-            datetime.strptime(date_str, '%Y-%m-%d')
-        except ValueError:
-            return jsonify({'error': 'Invalid date format. Use YYYY-MM-DD'}), 400
+        if not date_list:
+            return jsonify({'error': 'No dates provided'}), 400
 
-        # Fetch IOCs
-        pulses = ioc_export_service.fetch_iocs_for_date(date_str)
+        # Validate all date formats and clean up data
+        validated_dates = []
+        for d_str in date_list:
+            d_str = d_str.strip()
+            if not d_str:
+                continue
+            try:
+                datetime.strptime(d_str, '%Y-%m-%d')
+                validated_dates.append(d_str)
+            except ValueError:
+                return jsonify({'error': f"Invalid date format: '{d_str}'. Use YYYY-MM-DD"}), 400
+
+        if not validated_dates:
+            return jsonify({'error': 'No valid dates provided'}), 400
+
+        # 🛑 SAFETY CHECK: Limit selection to at most 5 days
+        if len(validated_dates) > 5:
+            return jsonify({'error': 'You can select a maximum of 5 days at a time to prevent large file sizes.'}), 400
+
+        # Fetch IOCs using our multi-date tool
+        pulses = ioc_export_service.fetch_iocs_for_multiple_dates(validated_dates)
 
         if not pulses:
-            return jsonify({'error': f'No IOCs found for date {date_str}'}), 404
+            return jsonify({'error': f"No IOCs found for the selected dates"}), 404
+
+        # Make a dynamic name for the downloaded file
+        if len(validated_dates) == 1:
+            title_str = validated_dates[0]
+        else:
+            # Sort them so the name reads nicely like: IOCs_2026-07-09_to_2026-07-10.xlsx
+            sorted_dates = sorted(validated_dates)
+            title_str = f"{sorted_dates[0]}_to_{sorted_dates[-1]}"
 
         # Generate Excel file
-        excel_file = ioc_export_service.generate_excel(pulses, date_str)
+        excel_file = ioc_export_service.generate_excel(pulses, title_str)
 
         # Send file
-        filename = f"IOCs_{date_str}.xlsx"
+        filename = f"IOCs_{title_str}.xlsx"
         return send_file(
             excel_file,
             mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
