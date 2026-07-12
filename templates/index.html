@@ -63,8 +63,18 @@
                             </svg>
                         </span>
                     </button>
+
+                    <button id="jira-button" type="button" style="margin-top: auto;">
+                        <span class="button-text">Create Jira Tickets</span>
+                        <span class="button-spinner" style="display: none;">
+                            <svg class="spinner-icon" viewBox="0 0 24 24" style="width:14px; height:14px;">
+                                <circle class="spinner-circle" cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3"></circle>
+                            </svg>
+                        </span>
+                    </button>
                 </div>
                 <span id="export-status"></span>
+                <div id="jira-status" style="margin-top: 10px;"></div>
             </div>
         </div>
 
@@ -108,6 +118,8 @@
         
         const exportButton = document.getElementById('export-button');
         const exportStatus = document.getElementById('export-status');
+        const jiraButton = document.getElementById('jira-button');
+        const jiraStatus = document.getElementById('jira-status');
 
         // Set default calendar pickers to today's date
         const today = new Date().toISOString().split('T')[0];
@@ -294,6 +306,97 @@
                 buttonText.style.display = 'inline';
                 buttonSpinner.style.display = 'none';
                 exportButton.disabled = false;
+            }
+        });
+
+        // Shared helper: collect and validate the selected dates from the UI.
+        // Returns { dates: [...] } on success or { error: '...' } on failure.
+        function collectSelectedDates() {
+            const selectedMode = document.querySelector('input[name="export-mode"]:checked').value;
+            let datesArray = [];
+
+            if (selectedMode === 'single') {
+                const singleDate = exportDateInput.value;
+                if (!singleDate) {
+                    return { error: 'Please select a date.' };
+                }
+                datesArray.push(singleDate);
+            } else {
+                const startStr = startDateInput.value;
+                const endStr = endDateInput.value;
+
+                if (!startStr || !endStr) {
+                    return { error: 'Please select both start and end dates.' };
+                }
+
+                const startObj = new Date(startStr);
+                const endObj = new Date(endStr);
+
+                if (endObj < startObj) {
+                    return { error: 'Error: End date cannot be earlier than start date.' };
+                }
+
+                let currentLoopDate = new Date(startObj);
+                while (currentLoopDate <= endObj) {
+                    datesArray.push(currentLoopDate.toISOString().split('T')[0]);
+                    currentLoopDate.setDate(currentLoopDate.getDate() + 1);
+                }
+
+                if (datesArray.length > 5) {
+                    return { error: `Error: Selected range is ${datesArray.length} days. Maximum allowed is 5 consecutive days.` };
+                }
+            }
+
+            return { dates: datesArray };
+        }
+
+        // Create Jira tickets from IOCs for the selected dates.
+        jiraButton.addEventListener('click', async () => {
+            const { dates: datesArray, error } = collectSelectedDates();
+            if (error) {
+                jiraStatus.innerHTML = `<span style="color: red;">${error}</span>`;
+                return;
+            }
+
+            const buttonText = jiraButton.querySelector('.button-text');
+            const buttonSpinner = jiraButton.querySelector('.button-spinner');
+            buttonText.style.display = 'none';
+            buttonSpinner.style.display = 'inline-block';
+            jiraButton.disabled = true;
+            jiraStatus.innerHTML = '<span style="color: orange;">Creating Jira tickets...</span>';
+
+            try {
+                const response = await fetch('/create-jira-tickets', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ dates: datesArray })
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.results) {
+                    const c = data.counts || {};
+                    let html = `<div style="margin-bottom: 6px;">Found <b>${c.domains || 0}</b> domains, <b>${c.ips || 0}</b> IPs, <b>${c.hashes || 0}</b> hashes.</div>`;
+                    html += '<ul style="margin: 0; padding-left: 18px;">';
+                    data.results.forEach(r => {
+                        if (r.success) {
+                            html += `<li style="color: green;">${r.ticket}: <a href="${r.url}" target="_blank" rel="noopener">${r.key}</a></li>`;
+                        } else {
+                            html += `<li style="color: red;">${r.ticket}: ${r.error}</li>`;
+                        }
+                    });
+                    html += '</ul>';
+                    jiraStatus.innerHTML = html;
+                } else {
+                    jiraStatus.innerHTML = `<span style="color: red;">${data.error || 'Error creating Jira tickets'}</span>`;
+                }
+            } catch (error) {
+                jiraStatus.innerHTML = '<span style="color: red;">Connection error. Please try again.</span>';
+                console.error('Jira error:', error);
+            } finally {
+                buttonText.style.display = 'inline';
+                buttonSpinner.style.display = 'none';
+                jiraButton.disabled = false;
             }
         });
 

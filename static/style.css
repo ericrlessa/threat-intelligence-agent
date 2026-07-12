@@ -92,7 +92,8 @@ body {
     border-color: #667eea;
 }
 
-#export-button {
+#export-button,
+#jira-button {
     padding: 10px 24px;
     background: linear-gradient(135deg, #10b981 0%, #059669 100%);
     color: white;
@@ -109,16 +110,27 @@ body {
     justify-content: center;
 }
 
+#jira-button {
+    background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+}
+
 #export-button:hover {
     transform: translateY(-2px);
     box-shadow: 0 5px 15px rgba(16, 185, 129, 0.4);
 }
 
-#export-button:active {
+#jira-button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(59, 130, 246, 0.4);
+}
+
+#export-button:active,
+#jira-button:active {
     transform: translateY(0);
 }
 
-#export-button:disabled {
+#export-button:disabled,
+#jira-button:disabled {
     background: #94a3b8;
     cursor: not-allowed;
     transform: none;

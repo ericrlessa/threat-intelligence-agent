@@ -2,6 +2,7 @@ from flask import Flask, render_template, request, jsonify, send_file, Response
 from config import Config
 from agent.threat_intel_agent import ThreatIntelligenceAgent
 from ioc_export_service import IOCExportService
+from jira_service import JiraService
 from datetime import datetime
 import json
 import time
@@ -111,55 +112,66 @@ def chat_stream(session_id):
     return Response(generate(), mimetype='text/event-stream')
 
 
+def parse_and_validate_dates(data):
+    """
+    Extract and validate dates from a request payload.
+
+    Returns (validated_dates, title_str, error_response). On success error_response
+    is None; on failure validated_dates/title_str are None and error_response is a
+    (jsonify, status_code) tuple ready to return.
+    """
+    # Check for multiple dates first, fall back to a single date string
+    date_list = data.get('dates', [])
+    single_date = data.get('date', '')
+
+    if single_date and not date_list:
+        date_list = [single_date]
+
+    if not date_list:
+        return None, None, (jsonify({'error': 'No dates provided'}), 400)
+
+    validated_dates = []
+    for d_str in date_list:
+        d_str = d_str.strip()
+        if not d_str:
+            continue
+        try:
+            datetime.strptime(d_str, '%Y-%m-%d')
+            validated_dates.append(d_str)
+        except ValueError:
+            return None, None, (jsonify({'error': f"Invalid date format: '{d_str}'. Use YYYY-MM-DD"}), 400)
+
+    if not validated_dates:
+        return None, None, (jsonify({'error': 'No valid dates provided'}), 400)
+
+    if len(validated_dates) > 5:
+        return None, None, (jsonify({'error': 'You can select a maximum of 5 days at a time to prevent large file sizes.'}), 400)
+
+    if len(validated_dates) == 1:
+        title_str = validated_dates[0]
+    else:
+        sorted_dates = sorted(validated_dates)
+        title_str = f"{sorted_dates[0]}_to_{sorted_dates[-1]}"
+
+    return validated_dates, title_str, None
+
+
 @app.route('/export-iocs', methods=['POST'])
 def export_iocs():
     """Export IOCs updated on specific multiple dates to Excel (Max 5 days)."""
     try:
         data = request.get_json() or {}
-        
-        # Check for multiple dates first, fall back to a single date string
-        date_list = data.get('dates', [])
-        single_date = data.get('date', '')
 
-        # If they only passed a single date string, turn it into a list automatically
-        if single_date and not date_list:
-            date_list = [single_date]
-
-        if not date_list:
-            return jsonify({'error': 'No dates provided'}), 400
-
-        # Validate all date formats and clean up data
-        validated_dates = []
-        for d_str in date_list:
-            d_str = d_str.strip()
-            if not d_str:
-                continue
-            try:
-                datetime.strptime(d_str, '%Y-%m-%d')
-                validated_dates.append(d_str)
-            except ValueError:
-                return jsonify({'error': f"Invalid date format: '{d_str}'. Use YYYY-MM-DD"}), 400
-
-        if not validated_dates:
-            return jsonify({'error': 'No valid dates provided'}), 400
-
-        # 🛑 SAFETY CHECK: Limit selection to at most 5 days
-        if len(validated_dates) > 5:
-            return jsonify({'error': 'You can select a maximum of 5 days at a time to prevent large file sizes.'}), 400
+        # Validate dates (shared with the Jira ticket feature)
+        validated_dates, title_str, error = parse_and_validate_dates(data)
+        if error:
+            return error
 
         # Fetch IOCs using our multi-date tool
         pulses = ioc_export_service.fetch_iocs_for_multiple_dates(validated_dates)
 
         if not pulses:
             return jsonify({'error': f"No IOCs found for the selected dates"}), 404
-
-        # Make a dynamic name for the downloaded file
-        if len(validated_dates) == 1:
-            title_str = validated_dates[0]
-        else:
-            # Sort them so the name reads nicely like: IOCs_2026-07-09_to_2026-07-10.xlsx
-            sorted_dates = sorted(validated_dates)
-            title_str = f"{sorted_dates[0]}_to_{sorted_dates[-1]}"
 
         # Generate Excel file
         excel_file = ioc_export_service.generate_excel(pulses, title_str)
@@ -176,6 +188,43 @@ def export_iocs():
     except Exception as e:
         print(f"Error in export-iocs endpoint: {str(e)}")
         return jsonify({'error': f'Error exporting IOCs: {str(e)}'}), 500
+
+
+@app.route('/create-jira-tickets', methods=['POST'])
+def create_jira_tickets():
+    """Create SIEM, Email Security, and Network Security Jira tickets from IOCs for the selected dates."""
+    try:
+        data = request.get_json() or {}
+
+        # Reuse the same date validation as the Excel export.
+        validated_dates, title_str, error = parse_and_validate_dates(data)
+        if error:
+            return error
+
+        # Instantiate JiraService lazily so missing Jira config only blocks this feature.
+        try:
+            jira_service = JiraService()
+        except ValueError as e:
+            return jsonify({'error': str(e)}), 400
+
+        # Reuse the existing IOC retrieval logic.
+        pulses = ioc_export_service.fetch_iocs_for_multiple_dates(validated_dates)
+
+        if not pulses:
+            return jsonify({'error': 'No IOCs found for the selected dates'}), 404
+
+        date_label = title_str.replace('_', ' ')
+        result = jira_service.create_tickets(pulses, date_label)
+
+        # If no ticket was created successfully, report as a failure.
+        any_success = any(r.get('success') for r in result['results'])
+        status_code = 200 if any_success else 502
+
+        return jsonify(result), status_code
+
+    except Exception as e:
+        print(f"Error in create-jira-tickets endpoint: {str(e)}")
+        return jsonify({'error': f'Error creating Jira tickets: {str(e)}'}), 500
 
 
 if __name__ == '__main__':
