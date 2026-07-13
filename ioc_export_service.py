@@ -4,6 +4,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from io import BytesIO
 from config import Config
+from virustotal_enrichment_service import VirusTotalEnrichmentService
 
 
 class IOCExportService:
@@ -15,6 +16,8 @@ class IOCExportService:
         self.api_key = Config.ALIENVAULT_API_KEY
         if not self.api_key:
             raise ValueError("ALIENVAULT_API_KEY is not configured")
+        # Deterministic VirusTotal enrichment used to append detection stats.
+        self.vt_enrichment = VirusTotalEnrichmentService()
 
     def fetch_iocs_for_date(self, date_str: str) -> list:
         """
@@ -118,7 +121,11 @@ class IOCExportService:
             "Targeted Countries",
             "Industries",
             "Malware Families",
-            "References"
+            "References",
+            "VT Malicious",
+            "VT Suspicious",
+            "VT Undetected",
+            "VT Harmless"
         ]
 
         # Write headers
@@ -160,13 +167,16 @@ class IOCExportService:
             else:
                 # Write one row per IOC
                 for indicator in indicators:
+                    ioc_type = indicator.get('type', '')
+                    ioc_value = indicator.get('indicator', '')
+
                     ws.cell(row=row_idx, column=1, value=pulse_name)
                     ws.cell(row=row_idx, column=2, value=author)
                     ws.cell(row=row_idx, column=3, value=modified)
                     ws.cell(row=row_idx, column=4, value=created)
                     ws.cell(row=row_idx, column=5, value=description)
-                    ws.cell(row=row_idx, column=6, value=indicator.get('type', ''))
-                    ws.cell(row=row_idx, column=7, value=indicator.get('indicator', ''))
+                    ws.cell(row=row_idx, column=6, value=ioc_type)
+                    ws.cell(row=row_idx, column=7, value=ioc_value)
                     ws.cell(row=row_idx, column=8, value=indicator.get('id', ''))
                     ws.cell(row=row_idx, column=9, value=indicator.get('created', ''))
                     ws.cell(row=row_idx, column=10, value='Yes' if indicator.get('is_active') else 'No')
@@ -175,6 +185,14 @@ class IOCExportService:
                     ws.cell(row=row_idx, column=13, value=industries)
                     ws.cell(row=row_idx, column=14, value=malware)
                     ws.cell(row=row_idx, column=15, value=references)
+
+                    # Enrich with VirusTotal detection stats. Any failure leaves
+                    # the cells empty and never breaks the export.
+                    vt_stats = self.vt_enrichment.get_stats(ioc_type, ioc_value)
+                    ws.cell(row=row_idx, column=16, value=vt_stats.get('malicious', ''))
+                    ws.cell(row=row_idx, column=17, value=vt_stats.get('suspicious', ''))
+                    ws.cell(row=row_idx, column=18, value=vt_stats.get('undetected', ''))
+                    ws.cell(row=row_idx, column=19, value=vt_stats.get('harmless', ''))
                     row_idx += 1
 
         # Adjust column widths
@@ -193,7 +211,11 @@ class IOCExportService:
             'L': 30,  # Targeted Countries
             'M': 30,  # Industries
             'N': 30,  # Malware Families
-            'O': 50   # References
+            'O': 50,  # References
+            'P': 14,  # VT Malicious
+            'Q': 14,  # VT Suspicious
+            'R': 14,  # VT Undetected
+            'S': 14   # VT Harmless
         }
 
         for col, width in column_widths.items():
