@@ -85,13 +85,17 @@ class IOCExportService:
         return combined_pulses
 
 
-    def generate_excel(self, pulses: list, date_str: str) -> BytesIO:
+    def generate_excel(self, pulses: list, date_str: str, include_vt: bool = True) -> BytesIO:
         """
         Generate an Excel file with IOCs from the pulses.
 
         Args:
             pulses: List of pulse objects from AlienVault API
             date_str: Date string for the filename
+            include_vt: When True (default) each IOC row is enriched with
+                VirusTotal detection stats and the four VT columns are added.
+                When False the file contains only the AlienVault data collected
+                before the enrichment step (no VT columns, no VT API calls).
 
         Returns:
             BytesIO object containing the Excel file
@@ -105,7 +109,8 @@ class IOCExportService:
         header_font = Font(bold=True, color="FFFFFF")
         header_alignment = Alignment(horizontal="center", vertical="center")
 
-        # Define headers
+        # Define headers. The VirusTotal columns are only present when the
+        # export is enriched.
         headers = [
             "Pulse Name",
             "Author",
@@ -121,12 +126,15 @@ class IOCExportService:
             "Targeted Countries",
             "Industries",
             "Malware Families",
-            "References",
-            "VT Malicious",
-            "VT Suspicious",
-            "VT Undetected",
-            "VT Harmless"
+            "References"
         ]
+        if include_vt:
+            headers += [
+                "VT Malicious",
+                "VT Suspicious",
+                "VT Undetected",
+                "VT Harmless"
+            ]
 
         # Write headers
         for col_idx, header in enumerate(headers, start=1):
@@ -187,12 +195,14 @@ class IOCExportService:
                     ws.cell(row=row_idx, column=15, value=references)
 
                     # Enrich with VirusTotal detection stats. Any failure leaves
-                    # the cells empty and never breaks the export.
-                    vt_stats = self.vt_enrichment.get_stats(ioc_type, ioc_value)
-                    ws.cell(row=row_idx, column=16, value=vt_stats.get('malicious', ''))
-                    ws.cell(row=row_idx, column=17, value=vt_stats.get('suspicious', ''))
-                    ws.cell(row=row_idx, column=18, value=vt_stats.get('undetected', ''))
-                    ws.cell(row=row_idx, column=19, value=vt_stats.get('harmless', ''))
+                    # the cells empty and never breaks the export. Skipped
+                    # entirely for the AlienVault-only export.
+                    if include_vt:
+                        vt_stats = self.vt_enrichment.get_stats(ioc_type, ioc_value)
+                        ws.cell(row=row_idx, column=16, value=vt_stats.get('malicious', ''))
+                        ws.cell(row=row_idx, column=17, value=vt_stats.get('suspicious', ''))
+                        ws.cell(row=row_idx, column=18, value=vt_stats.get('undetected', ''))
+                        ws.cell(row=row_idx, column=19, value=vt_stats.get('harmless', ''))
                     row_idx += 1
 
         # Adjust column widths
@@ -211,12 +221,15 @@ class IOCExportService:
             'L': 30,  # Targeted Countries
             'M': 30,  # Industries
             'N': 30,  # Malware Families
-            'O': 50,  # References
-            'P': 14,  # VT Malicious
-            'Q': 14,  # VT Suspicious
-            'R': 14,  # VT Undetected
-            'S': 14   # VT Harmless
+            'O': 50   # References
         }
+        if include_vt:
+            column_widths.update({
+                'P': 14,  # VT Malicious
+                'Q': 14,  # VT Suspicious
+                'R': 14,  # VT Undetected
+                'S': 14   # VT Harmless
+            })
 
         for col, width in column_widths.items():
             ws.column_dimensions[col].width = width

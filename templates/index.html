@@ -12,6 +12,9 @@
         .input-block { display: flex; flex-direction: column; gap: 5px; }
         .input-block label { font-size: 0.9rem; color: #555; }
         .export-form input[type="date"] { padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 1rem; }
+        .action-group { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; margin-bottom: 12px; }
+        .action-group-label { font-size: 0.9rem; font-weight: 600; color: #555; min-width: 100px; }
+        .action-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
     </style>
 </head>
 <body>
@@ -44,36 +47,57 @@
                         <label for="export-date">Select Date:</label>
                         <input type="date" id="export-date" />
                     </div>
-                    
+
                     <div class="input-block" id="start-date-block" style="display: none;">
                         <label for="start-date">Start Date:</label>
                         <input type="date" id="start-date" />
                     </div>
-                    
+
                     <div class="input-block" id="end-date-block" style="display: none;">
                         <label for="end-date">End Date:</label>
                         <input type="date" id="end-date" />
                     </div>
-
-                    <button id="export-button" type="button" style="margin-top: auto;">
-                        <span class="button-text">Download Excel</span>
-                        <span class="button-spinner" style="display: none;">
-                            <svg class="spinner-icon" viewBox="0 0 24 24" style="width:14px; height:14px;">
-                                <circle class="spinner-circle" cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3"></circle>
-                            </svg>
-                        </span>
-                    </button>
-
-                    <button id="jira-button" type="button" style="margin-top: auto;">
-                        <span class="button-text">Create Jira Tickets</span>
-                        <span class="button-spinner" style="display: none;">
-                            <svg class="spinner-icon" viewBox="0 0 24 24" style="width:14px; height:14px;">
-                                <circle class="spinner-circle" cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3"></circle>
-                            </svg>
-                        </span>
-                    </button>
                 </div>
-                <span id="export-status"></span>
+
+                <!-- Step 3: Export to Excel -->
+                <div class="action-group">
+                    <span class="action-group-label">Export to Excel:</span>
+                    <div class="action-buttons">
+                        <button id="export-alienvault-button" type="button" title="Export the raw AlienVault IOC data only (no VirusTotal enrichment)">
+                            <span class="button-text">🛡️ AlienVault</span>
+                            <span class="button-spinner" style="display: none;">
+                                <svg class="spinner-icon" viewBox="0 0 24 24" style="width:14px; height:14px;">
+                                    <circle class="spinner-circle" cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3"></circle>
+                                </svg>
+                            </span>
+                        </button>
+
+                        <button id="export-button" type="button" title="Export AlienVault IOCs enriched with VirusTotal detection stats">
+                            <span class="button-text">🛡️＋🔍 AlienVault + VirusTotal</span>
+                            <span class="button-spinner" style="display: none;">
+                                <svg class="spinner-icon" viewBox="0 0 24 24" style="width:14px; height:14px;">
+                                    <circle class="spinner-circle" cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3"></circle>
+                                </svg>
+                            </span>
+                        </button>
+                    </div>
+                    <span id="export-status"></span>
+                </div>
+
+                <!-- Step 4: Jira -->
+                <div class="action-group">
+                    <span class="action-group-label">Create tickets:</span>
+                    <div class="action-buttons">
+                        <button id="jira-button" type="button">
+                            <span class="button-text">🎫 Jira Tickets</span>
+                            <span class="button-spinner" style="display: none;">
+                                <svg class="spinner-icon" viewBox="0 0 24 24" style="width:14px; height:14px;">
+                                    <circle class="spinner-circle" cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3"></circle>
+                                </svg>
+                            </span>
+                        </button>
+                    </div>
+                </div>
                 <div id="jira-status" style="margin-top: 10px;"></div>
             </div>
         </div>
@@ -117,6 +141,7 @@
         const endDateInput = document.getElementById('end-date');
         
         const exportButton = document.getElementById('export-button');
+        const exportAlienvaultButton = document.getElementById('export-alienvault-button');
         const exportStatus = document.getElementById('export-status');
         const jiraButton = document.getElementById('jira-button');
         const jiraStatus = document.getElementById('jira-status');
@@ -216,65 +241,33 @@
             }
         });
 
-        // Smart Mechanical Multi-Date Logic Handler
-        exportButton.addEventListener('click', async () => {
+        // Shared Excel export handler used by both export buttons. The only
+        // differences between the AlienVault-only and enriched exports are the
+        // backend endpoint, the button that owns the spinner, and the progress
+        // label — everything else (date validation, download, error handling)
+        // is identical.
+        async function runExcelExport({ button, endpoint, progressLabel }) {
             const selectedMode = document.querySelector('input[name="export-mode"]:checked').value;
-            let datesArray = [];
-
-            if (selectedMode === 'single') {
-                const singleDate = exportDateInput.value;
-                if (!singleDate) {
-                    exportStatus.textContent = 'Please select a date.';
-                    exportStatus.style.color = 'red';
-                    return;
-                }
-                datesArray.push(singleDate);
-            } else {
-                // Time calculations for Consecutive Date Ranges
-                const startStr = startDateInput.value;
-                const endStr = endDateInput.value;
-
-                if (!startStr || !endStr) {
-                    exportStatus.textContent = 'Please select both start and end dates.';
-                    exportStatus.style.color = 'red';
-                    return;
-                }
-
-                const startObj = new Date(startStr);
-                const endObj = new Date(endStr);
-
-                if (endObj < startObj) {
-                    exportStatus.textContent = 'Error: End date cannot be earlier than start date.';
-                    exportStatus.style.color = 'red';
-                    return;
-                }
-
-                // Loop through days to calculate consecutive entries and count length
-                let currentLoopDate = new Date(startObj);
-                while (currentLoopDate <= endObj) {
-                    datesArray.push(currentLoopDate.toISOString().split('T')[0]);
-                    currentLoopDate.setDate(currentLoopDate.getDate() + 1);
-                }
-
-                // Block range selections that are larger than 5 consecutive calendar days
-                if (datesArray.length > 5) {
-                    exportStatus.textContent = `Error: Selected range is ${datesArray.length} days. Maximum allowed is 5 consecutive days.`;
-                    exportStatus.style.color = 'red';
-                    return;
-                }
+            const { dates: datesArray, error } = collectSelectedDates();
+            if (error) {
+                exportStatus.textContent = error;
+                exportStatus.style.color = 'red';
+                return;
             }
 
             // Show loading animation elements
-            const buttonText = exportButton.querySelector('.button-text');
-            const buttonSpinner = exportButton.querySelector('.button-spinner');
+            const buttonText = button.querySelector('.button-text');
+            const buttonSpinner = button.querySelector('.button-spinner');
             buttonText.style.display = 'none';
             buttonSpinner.style.display = 'inline-block';
+            // Disable both export buttons while one export is running.
             exportButton.disabled = true;
-            exportStatus.textContent = 'Generating Excel file...';
+            exportAlienvaultButton.disabled = true;
+            exportStatus.textContent = progressLabel;
             exportStatus.style.color = 'orange';
 
             try {
-                const response = await fetch('/export-iocs', {
+                const response = await fetch(endpoint, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ dates: datesArray })
@@ -306,8 +299,23 @@
                 buttonText.style.display = 'inline';
                 buttonSpinner.style.display = 'none';
                 exportButton.disabled = false;
+                exportAlienvaultButton.disabled = false;
             }
-        });
+        }
+
+        // AlienVault + VirusTotal enriched export (existing behavior).
+        exportButton.addEventListener('click', () => runExcelExport({
+            button: exportButton,
+            endpoint: '/export-iocs',
+            progressLabel: 'Generating Excel file (enriching with VirusTotal)...'
+        }));
+
+        // AlienVault-only export (no VirusTotal enrichment).
+        exportAlienvaultButton.addEventListener('click', () => runExcelExport({
+            button: exportAlienvaultButton,
+            endpoint: '/export-iocs-alienvault',
+            progressLabel: 'Generating AlienVault Excel file...'
+        }));
 
         // Shared helper: collect and validate the selected dates from the UI.
         // Returns { dates: [...] } on success or { error: '...' } on failure.
