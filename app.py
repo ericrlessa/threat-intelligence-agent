@@ -156,37 +156,58 @@ def parse_and_validate_dates(data):
     return validated_dates, title_str, None
 
 
+def _export_iocs_to_excel(include_vt: bool):
+    """
+    Shared IOC-to-Excel export flow used by both export endpoints.
+
+    Validates the requested dates, fetches the AlienVault IOCs and returns a
+    Flask response streaming the generated .xlsx file. When ``include_vt`` is
+    True each IOC is additionally enriched with VirusTotal detection stats;
+    when False only the raw AlienVault data is exported.
+    """
+    data = request.get_json() or {}
+
+    # Validate dates (shared with the Jira ticket feature)
+    validated_dates, title_str, error = parse_and_validate_dates(data)
+    if error:
+        return error
+
+    # Fetch IOCs using our multi-date tool
+    pulses = ioc_export_service.fetch_iocs_for_multiple_dates(validated_dates)
+
+    if not pulses:
+        return jsonify({'error': "No IOCs found for the selected dates"}), 404
+
+    # Generate Excel file
+    excel_file = ioc_export_service.generate_excel(pulses, title_str, include_vt=include_vt)
+
+    # Send file
+    filename = f"IOCs_{title_str}.xlsx"
+    return send_file(
+        excel_file,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=filename
+    )
+
+
 @app.route('/export-iocs', methods=['POST'])
 def export_iocs():
-    """Export IOCs updated on specific multiple dates to Excel (Max 5 days)."""
+    """Export IOCs (enriched with VirusTotal) for multiple dates to Excel (Max 5 days)."""
     try:
-        data = request.get_json() or {}
-
-        # Validate dates (shared with the Jira ticket feature)
-        validated_dates, title_str, error = parse_and_validate_dates(data)
-        if error:
-            return error
-
-        # Fetch IOCs using our multi-date tool
-        pulses = ioc_export_service.fetch_iocs_for_multiple_dates(validated_dates)
-
-        if not pulses:
-            return jsonify({'error': f"No IOCs found for the selected dates"}), 404
-
-        # Generate Excel file
-        excel_file = ioc_export_service.generate_excel(pulses, title_str)
-
-        # Send file
-        filename = f"IOCs_{title_str}.xlsx"
-        return send_file(
-            excel_file,
-            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            as_attachment=True,
-            download_name=filename
-        )
-
+        return _export_iocs_to_excel(include_vt=True)
     except Exception as e:
         print(f"Error in export-iocs endpoint: {str(e)}")
+        return jsonify({'error': f'Error exporting IOCs: {str(e)}'}), 500
+
+
+@app.route('/export-iocs-alienvault', methods=['POST'])
+def export_iocs_alienvault():
+    """Export AlienVault-only IOCs for multiple dates to Excel (no VirusTotal enrichment)."""
+    try:
+        return _export_iocs_to_excel(include_vt=False)
+    except Exception as e:
+        print(f"Error in export-iocs-alienvault endpoint: {str(e)}")
         return jsonify({'error': f'Error exporting IOCs: {str(e)}'}), 500
 
 
