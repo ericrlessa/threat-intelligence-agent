@@ -14,7 +14,8 @@ _vt_enrichment = VirusTotalEnrichmentService()
 
 def _virustotal_section(ioc_type: str, ioc_value: str) -> str:
     """Return the 'VirusTotal Findings' markdown section for an IOC (or '')."""
-    return format_virustotal_findings(_vt_enrichment.get_summary(ioc_type, ioc_value))
+    summary = _vt_enrichment.get_summary(ioc_type, ioc_value)
+    return format_virustotal_findings(summary, ioc_type, ioc_value)
 
 
 class AlienVaultHostnameTool(BaseTool):

@@ -6,6 +6,7 @@ lives in exactly one place and can be reused wherever IOC links are displayed.
 Only IOC types with a known URL template produce a link; unsupported types
 (e.g. CVE) yield no link so that no empty or invalid links are ever shown.
 """
+import base64
 from urllib.parse import quote
 
 
@@ -17,6 +18,34 @@ def _alienvault_indicator_url(kind: str, value: str) -> str:
 def _virustotal_ip_url(ip_address: str) -> str:
     """Build a VirusTotal GUI URL for an IP address."""
     return f"https://www.virustotal.com/gui/ip-address/{quote(ip_address, safe='')}"
+
+
+def virustotal_gui_url(ioc_type: str, ioc_value: str) -> str:
+    """
+    Build a VirusTotal GUI URL for a supported IOC, or '' if unsupported.
+
+    Values are URL-encoded so special characters are handled safely. URLs are
+    identified by their unpadded base64url id, the same scheme VirusTotal uses.
+    """
+    if not ioc_value:
+        return ""
+
+    ioc_type = (ioc_type or '').strip().lower()
+
+    if ioc_type in ('ip', 'ipv4', 'ipv6', 'ip_address'):
+        return _virustotal_ip_url(ioc_value)
+
+    if ioc_type in ('domain', 'hostname'):
+        return f"https://www.virustotal.com/gui/domain/{quote(ioc_value, safe='')}"
+
+    if ioc_type in ('file', 'filehash', 'hash', 'md5', 'sha1', 'sha256') or ioc_type.startswith('filehash'):
+        return f"https://www.virustotal.com/gui/file/{quote(ioc_value, safe='')}"
+
+    if ioc_type in ('url', 'uri'):
+        url_id = base64.urlsafe_b64encode(ioc_value.encode()).decode().strip('=')
+        return f"https://www.virustotal.com/gui/url/{url_id}"
+
+    return ""
 
 
 def build_ioc_links(ioc_type: str, ioc_value: str) -> list:

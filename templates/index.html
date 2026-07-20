@@ -200,8 +200,12 @@
             // The [ALERT] token itself is stripped from the displayed text.
             html = html.replace(/^\s*\[ALERT\]\s*(.+)$/gm,
                 '<div class="alert-banner">$1</div>');
-            // Headings (#, ##, ###...) at the start of a line -> <strong> block.
-            html = html.replace(/^\s*#{1,6}\s+(.+)$/gm, '<strong>$1</strong>');
+            // Headings (#, ##, ###...) at the start of a line -> heading block.
+            // Rendered as a block with spacing so sections (e.g. AlienVault vs
+            // VirusTotal Findings) are always visually separated regardless of
+            // the surrounding whitespace.
+            html = html.replace(/^\s*#{1,6}\s+(.+)$/gm,
+                '<div class="section-heading">$1</div>');
             // Bold: **text** -> <strong>.
             html = html.replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>');
             return html;

@@ -3,6 +3,7 @@ import requests
 from urllib.parse import quote
 
 from config import Config
+from ioc_links import virustotal_gui_url
 
 
 # Marker prefix for the malicious/suspicious alert. The frontend detects lines
@@ -11,13 +12,15 @@ from config import Config
 ALERT_MARKER = "[ALERT]"
 
 
-def format_virustotal_findings(summary: dict) -> str:
+def format_virustotal_findings(summary: dict, ioc_type: str = '', ioc_value: str = '') -> str:
     """
     Render a "VirusTotal Findings" markdown section from a get_summary() result.
 
     Returns an empty string when VirusTotal returned no data, so callers can
     append the result unconditionally without producing an empty section. When
     the Community Score is below 0 a malicious alert marker line is included.
+    When ioc_type/ioc_value are supplied and map to a VirusTotal page, a
+    "View in VirusTotal" link is appended.
     """
     if not summary or not summary.get('found'):
         return ""
@@ -33,7 +36,12 @@ def format_virustotal_findings(summary: dict) -> str:
             f"Community Score is {reputation} (below 0)."
         )
 
-    return "\n" + "\n".join(lines) + "\n"
+    vt_url = virustotal_gui_url(ioc_type, ioc_value)
+    if vt_url:
+        lines.append(f"- [View in VirusTotal]({vt_url})")
+
+    # Leading blank line separates this section from the preceding content.
+    return "\n\n" + "\n".join(lines) + "\n"
 
 
 class VirusTotalEnrichmentService:
