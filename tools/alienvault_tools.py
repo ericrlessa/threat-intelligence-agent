@@ -2,6 +2,7 @@ import requests
 from urllib.parse import quote
 from langchain.tools import BaseTool
 from config import Config
+from ioc_links import format_ioc_links_markdown
 
 
 class AlienVaultHostnameTool(BaseTool):
@@ -33,6 +34,7 @@ Related Pulses: {pulse_count} threat intelligence pulse(s) reference this hostna
 
 Analysis: {'This hostname appears in threat intelligence reports and may be associated with malicious activity.' if pulse_count > 0 else 'No threat intelligence pulses found for this hostname.'}
 """
+                result += format_ioc_links_markdown('hostname', hostname)
                 return result
             else:
                 return f"Error querying AlienVault OTX: {response.status_code} - {response.text}"
@@ -73,6 +75,7 @@ Related Pulses: {pulse_count} threat intelligence pulse(s) reference this domain
 
 Analysis: {'This domain appears in threat intelligence reports and may be associated with malicious activity.' if pulse_count > 0 else 'No threat intelligence pulses found for this domain.'}
 """
+                result += format_ioc_links_markdown('domain', domain)
                 return result
             else:
                 return f"Error querying AlienVault OTX: {response.status_code} - {response.text}"
@@ -114,6 +117,7 @@ Related Pulses: {pulse_count} threat intelligence pulse(s) reference this URL
 
 Analysis: {'This URL appears in threat intelligence reports and may be malicious.' if pulse_count > 0 else 'No threat intelligence pulses found for this URL.'}
 """
+                result += format_ioc_links_markdown('url', url_to_check)
                 return result
             else:
                 return f"Error querying AlienVault OTX: {response.status_code} - {response.text}"
@@ -154,6 +158,7 @@ Related Pulses: {pulse_count} threat intelligence pulse(s) reference this file h
 
 Analysis: {'This file hash appears in threat intelligence reports and may be associated with malware.' if pulse_count > 0 else 'No threat intelligence pulses found for this file hash.'}
 """
+                result += format_ioc_links_markdown('file', file_hash)
                 return result
             else:
                 return f"Error querying AlienVault OTX: {response.status_code} - {response.text}"

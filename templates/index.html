@@ -170,12 +170,51 @@
 
         let loadingElement = null;
 
+        // Escape HTML so raw response text can never inject markup.
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Render an assistant message: HTML-escape everything, then turn
+        // markdown links [label](url) into clickable anchors that open in a new
+        // tab and **bold** markers into <strong>. Only http(s) URLs are
+        // linkified to avoid unsafe schemes.
+        function renderAssistantContent(content) {
+            const markdownLink = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+            let html = '';
+            let lastIndex = 0;
+            let match;
+            while ((match = markdownLink.exec(content)) !== null) {
+                html += escapeHtml(content.slice(lastIndex, match.index));
+                const label = escapeHtml(match[1]);
+                const url = escapeHtml(match[2]);
+                html += `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+                lastIndex = markdownLink.lastIndex;
+            }
+            html += escapeHtml(content.slice(lastIndex));
+            // The following markdown conversions run after escaping, so they
+            // only match markers in the raw text, never injected markup.
+            // Headings (#, ##, ###...) at the start of a line -> <strong> block.
+            html = html.replace(/^\s*#{1,6}\s+(.+)$/gm, '<strong>$1</strong>');
+            // Bold: **text** -> <strong>.
+            html = html.replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>');
+            return html;
+        }
+
         function addMessage(content, isUser = false) {
             const messageDiv = document.createElement('div');
             messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
             const contentDiv = document.createElement('div');
             contentDiv.className = 'message-content';
-            contentDiv.textContent = content;
+            if (isUser) {
+                // User input is always shown verbatim as plain text.
+                contentDiv.textContent = content;
+            } else {
+                // Assistant responses may contain markdown reference links.
+                contentDiv.innerHTML = renderAssistantContent(content);
+            }
             messageDiv.appendChild(contentDiv);
             chatContainer.appendChild(messageDiv);
             chatContainer.scrollTop = chatContainer.scrollHeight;

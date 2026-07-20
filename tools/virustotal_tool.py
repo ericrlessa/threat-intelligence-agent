@@ -2,6 +2,7 @@ import requests
 from typing import Optional
 from langchain.tools import BaseTool
 from config import Config
+from ioc_links import format_ioc_links_markdown
 
 
 class VirusTotalIPTool(BaseTool):
@@ -44,6 +45,7 @@ Detection Statistics:
 
 Analysis: {'This IP has been flagged as malicious by security vendors.' if last_analysis_stats.get('malicious', 0) > 0 else 'No malicious activity detected by security vendors.'}
 """
+                result += format_ioc_links_markdown('ip', ip_address)
                 return result
             elif response.status_code == 404:
                 return f"IP address {ip_address} not found in VirusTotal database."
