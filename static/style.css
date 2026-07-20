@@ -204,6 +204,21 @@ body {
     color: #ef4444;
 }
 
+.alert-banner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0;
+    padding: 10px 14px;
+    background: #fef2f2;
+    border: 1px solid #fca5a5;
+    border-left: 4px solid #dc2626;
+    border-radius: 8px;
+    color: #991b1b;
+    font-weight: 600;
+    font-size: 13px;
+}
+
 .chat-container {
     flex: 1;
     padding: 20px;

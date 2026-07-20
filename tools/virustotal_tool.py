@@ -3,6 +3,7 @@ from typing import Optional
 from langchain.tools import BaseTool
 from config import Config
 from ioc_links import format_ioc_links_markdown
+from virustotal_enrichment_service import ALERT_MARKER
 
 
 class VirusTotalIPTool(BaseTool):
@@ -31,8 +32,10 @@ class VirusTotalIPTool(BaseTool):
                 country = attributes.get('country', 'Unknown')
                 as_owner = attributes.get('as_owner', 'Unknown')
 
-                result = f"""VirusTotal Report for IP: {ip_address}
+                result = f"""### VirusTotal Findings
+VirusTotal Report for IP: {ip_address}
 
+Community Score: {reputation}
 Reputation Score: {reputation}
 Country: {country}
 AS Owner: {as_owner}
@@ -45,6 +48,12 @@ Detection Statistics:
 
 Analysis: {'This IP has been flagged as malicious by security vendors.' if last_analysis_stats.get('malicious', 0) > 0 else 'No malicious activity detected by security vendors.'}
 """
+                # Flag as malicious/suspicious when the Community Score is below 0.
+                if isinstance(reputation, (int, float)) and reputation < 0:
+                    result += (
+                        f"{ALERT_MARKER} ⚠️ Malicious/Suspicious: VirusTotal "
+                        f"Community Score is {reputation} (below 0).\n"
+                    )
                 result += format_ioc_links_markdown('ip', ip_address)
                 return result
             elif response.status_code == 404:

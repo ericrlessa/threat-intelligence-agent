@@ -3,6 +3,18 @@ from urllib.parse import quote
 from langchain.tools import BaseTool
 from config import Config
 from ioc_links import format_ioc_links_markdown
+from virustotal_enrichment_service import (
+    VirusTotalEnrichmentService,
+    format_virustotal_findings,
+)
+
+# Shared enrichment service so repeated IOC lookups reuse the response cache.
+_vt_enrichment = VirusTotalEnrichmentService()
+
+
+def _virustotal_section(ioc_type: str, ioc_value: str) -> str:
+    """Return the 'VirusTotal Findings' markdown section for an IOC (or '')."""
+    return format_virustotal_findings(_vt_enrichment.get_summary(ioc_type, ioc_value))
 
 
 class AlienVaultHostnameTool(BaseTool):
@@ -27,7 +39,8 @@ class AlienVaultHostnameTool(BaseTool):
                 data = response.json()
                 pulse_count = data.get('pulse_info', {}).get('count', 0)
 
-                result = f"""AlienVault OTX Report for Hostname: {hostname}
+                result = f"""### AlienVault Findings
+AlienVault OTX Report for Hostname: {hostname}
 
 Pulse Count: {pulse_count}
 Related Pulses: {pulse_count} threat intelligence pulse(s) reference this hostname
@@ -35,6 +48,7 @@ Related Pulses: {pulse_count} threat intelligence pulse(s) reference this hostna
 Analysis: {'This hostname appears in threat intelligence reports and may be associated with malicious activity.' if pulse_count > 0 else 'No threat intelligence pulses found for this hostname.'}
 """
                 result += format_ioc_links_markdown('hostname', hostname)
+                result += _virustotal_section('hostname', hostname)
                 return result
             else:
                 return f"Error querying AlienVault OTX: {response.status_code} - {response.text}"
@@ -68,7 +82,8 @@ class AlienVaultDomainTool(BaseTool):
                 data = response.json()
                 pulse_count = data.get('pulse_info', {}).get('count', 0)
 
-                result = f"""AlienVault OTX Report for Domain: {domain}
+                result = f"""### AlienVault Findings
+AlienVault OTX Report for Domain: {domain}
 
 Pulse Count: {pulse_count}
 Related Pulses: {pulse_count} threat intelligence pulse(s) reference this domain
@@ -76,6 +91,7 @@ Related Pulses: {pulse_count} threat intelligence pulse(s) reference this domain
 Analysis: {'This domain appears in threat intelligence reports and may be associated with malicious activity.' if pulse_count > 0 else 'No threat intelligence pulses found for this domain.'}
 """
                 result += format_ioc_links_markdown('domain', domain)
+                result += _virustotal_section('domain', domain)
                 return result
             else:
                 return f"Error querying AlienVault OTX: {response.status_code} - {response.text}"
@@ -110,7 +126,8 @@ class AlienVaultURLTool(BaseTool):
                 data = response.json()
                 pulse_count = data.get('pulse_info', {}).get('count', 0)
 
-                result = f"""AlienVault OTX Report for URL: {url_to_check}
+                result = f"""### AlienVault Findings
+AlienVault OTX Report for URL: {url_to_check}
 
 Pulse Count: {pulse_count}
 Related Pulses: {pulse_count} threat intelligence pulse(s) reference this URL
@@ -118,6 +135,7 @@ Related Pulses: {pulse_count} threat intelligence pulse(s) reference this URL
 Analysis: {'This URL appears in threat intelligence reports and may be malicious.' if pulse_count > 0 else 'No threat intelligence pulses found for this URL.'}
 """
                 result += format_ioc_links_markdown('url', url_to_check)
+                result += _virustotal_section('url', url_to_check)
                 return result
             else:
                 return f"Error querying AlienVault OTX: {response.status_code} - {response.text}"
@@ -151,7 +169,8 @@ class AlienVaultFileHashTool(BaseTool):
                 data = response.json()
                 pulse_count = data.get('pulse_info', {}).get('count', 0)
 
-                result = f"""AlienVault OTX Report for File Hash: {file_hash}
+                result = f"""### AlienVault Findings
+AlienVault OTX Report for File Hash: {file_hash}
 
 Pulse Count: {pulse_count}
 Related Pulses: {pulse_count} threat intelligence pulse(s) reference this file hash
@@ -159,6 +178,7 @@ Related Pulses: {pulse_count} threat intelligence pulse(s) reference this file h
 Analysis: {'This file hash appears in threat intelligence reports and may be associated with malware.' if pulse_count > 0 else 'No threat intelligence pulses found for this file hash.'}
 """
                 result += format_ioc_links_markdown('file', file_hash)
+                result += _virustotal_section('filehash', file_hash)
                 return result
             else:
                 return f"Error querying AlienVault OTX: {response.status_code} - {response.text}"
@@ -193,7 +213,8 @@ class AlienVaultCVETool(BaseTool):
                 pulse_count = data.get('pulse_info', {}).get('count', 0)
                 description = data.get('description', 'No description available')
 
-                result = f"""AlienVault OTX Report for CVE: {cve}
+                result = f"""### AlienVault Findings
+AlienVault OTX Report for CVE: {cve}
 
 Description: {description}
 Pulse Count: {pulse_count}

@@ -196,6 +196,10 @@
             html += escapeHtml(content.slice(lastIndex));
             // The following markdown conversions run after escaping, so they
             // only match markers in the raw text, never injected markup.
+            // Malicious alert: a line starting with [ALERT] -> warning banner.
+            // The [ALERT] token itself is stripped from the displayed text.
+            html = html.replace(/^\s*\[ALERT\]\s*(.+)$/gm,
+                '<div class="alert-banner">$1</div>');
             // Headings (#, ##, ###...) at the start of a line -> <strong> block.
             html = html.replace(/^\s*#{1,6}\s+(.+)$/gm, '<strong>$1</strong>');
             // Bold: **text** -> <strong>.
