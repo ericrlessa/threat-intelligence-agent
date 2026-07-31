@@ -146,6 +146,11 @@
         const jiraButton = document.getElementById('jira-button');
         const jiraStatus = document.getElementById('jira-status');
 
+        // Stable conversation id for this page load. Sent with every chat
+        // message so the assistant keeps short-term memory across turns, which
+        // the Jira "confirm before creating" flow depends on.
+        const conversationId = 'conv-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+
         // Set default calendar pickers to today's date
         const today = new Date().toISOString().split('T')[0];
         exportDateInput.value = today;
@@ -261,7 +266,7 @@
                 const response = await fetch('/chat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: message })
+                    body: JSON.stringify({ message: message, conversation_id: conversationId })
                 });
                 const data = await response.json();
 

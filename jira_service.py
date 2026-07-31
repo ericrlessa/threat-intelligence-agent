@@ -1,6 +1,7 @@
 import requests
 from requests.auth import HTTPBasicAuth
 from config import Config
+from splunk_service import detect_ioc_type
 
 
 class JiraService:
@@ -118,8 +119,14 @@ class JiraService:
     # ------------------------------------------------------------------ #
     # Payload builders
     # ------------------------------------------------------------------ #
-    def _base_fields(self, summary: str, description_doc: dict) -> dict:
-        """Common Jira issue fields shared by all three tickets."""
+    def _base_fields(self, summary: str, description_doc: dict, priority: str = None) -> dict:
+        """Common Jira issue fields shared by all tickets.
+
+        ``priority`` is optional; when provided (e.g. "High") it is added as the
+        Jira priority field. It is only used by the single-IOC chatbot flow —
+        the existing three-ticket flow calls this without a priority, so its
+        payloads are unchanged.
+        """
         fields = {
             "project": {"key": self.project_key},
             "issuetype": {"id": self.issue_type_id},
@@ -128,6 +135,8 @@ class JiraService:
         }
         if self.labels:
             fields["labels"] = self.labels
+        if priority:
+            fields["priority"] = {"name": priority}
         return {"fields": fields, "update": {}}
 
     def build_siem_payload(self, iocs: dict, date_label: str) -> dict:
@@ -254,3 +263,79 @@ class JiraService:
             },
             "results": results,
         }
+
+    # ------------------------------------------------------------------ #
+    # Single-IOC issue (used by the chatbot tool)
+    # ------------------------------------------------------------------ #
+    # Human-readable label per detected IOC type, reused in summary/description.
+    _IOC_TYPE_LABEL = {
+        "ip": "IP Address",
+        "domain": "Domain",
+        "url": "URL",
+        "hash": "File Hash",
+        "unknown": "Indicator",
+    }
+
+    def build_ioc_issue_payload(
+        self,
+        ioc: str,
+        report: str,
+        priority: str = None,
+        observation: str = None,
+    ) -> dict:
+        """
+        Build the Jira payload for a single-IOC issue raised from the chatbot.
+
+        Args:
+            ioc: The indicator of compromise the issue is about.
+            report: The investigation summary/report body (plain text). Rendered
+                as one or more paragraphs (blank lines separate paragraphs).
+            priority: Optional Jira priority name (e.g. "High").
+            observation: Optional analyst note to append under its own heading
+                (e.g. "Contact John Analyst immediately").
+
+        Returns:
+            A Jira issue payload dict compatible with ``_create_issue``.
+        """
+        ioc = (ioc or "").strip()
+        ioc_type = detect_ioc_type(ioc)
+        type_label = self._IOC_TYPE_LABEL.get(ioc_type, "Indicator")
+
+        content = [
+            self._paragraph(f"Indicator of Compromise ({type_label}): {ioc}"),
+            self._heading("Threat Intelligence Report"),
+        ]
+
+        # Split the report into paragraphs on blank lines so multi-line reports
+        # render cleanly in ADF. Fall back to a placeholder if empty.
+        report_paragraphs = [p.strip() for p in (report or "").split("\n\n") if p.strip()]
+        if report_paragraphs:
+            content.extend(self._paragraph(p) for p in report_paragraphs)
+        else:
+            content.append(self._paragraph("No report details were provided."))
+
+        if observation and observation.strip():
+            content.append(self._heading("Analyst Observation"))
+            content.append(self._paragraph(observation.strip()))
+
+        summary = f"[Threat Intel] {type_label} {ioc}"
+        return self._base_fields(summary, self._doc(content), priority=priority)
+
+    def create_ioc_issue(
+        self,
+        ioc: str,
+        report: str,
+        priority: str = None,
+        observation: str = None,
+    ) -> dict:
+        """
+        Create a single Jira issue for one IOC and return the result dict.
+
+        Never raises for Jira/HTTP errors — the ``_create_issue`` contract
+        returns ``{"success": False, "error": ...}`` instead so the chatbot can
+        report the failure conversationally.
+        """
+        payload = self.build_ioc_issue_payload(
+            ioc, report, priority=priority, observation=observation
+        )
+        return self._create_issue(payload)

@@ -3,18 +3,31 @@ from config import Config
 from agent.threat_intel_agent import ThreatIntelligenceAgent
 from ioc_export_service import IOCExportService
 from jira_service import JiraService
+from langchain_core.messages import HumanMessage, AIMessage
 from datetime import datetime
 import json
 import time
-from threading import Thread
+from threading import Thread, Lock
 from queue import Queue
 from io import BytesIO  # We added this line to handle the Excel file download
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = Config.SECRET_KEY
 
-# Global queue for progress updates
+# Global queue for progress updates (keyed by the ephemeral per-message session id)
 progress_queues = {}
+
+# Per-conversation chat history, keyed by a stable conversation id sent by the
+# client. This gives the agent short-term memory, which the human-in-the-loop
+# Jira flow relies on: the agent shows a draft on one turn and only creates the
+# issue after the user confirms on a later turn. Guarded by a lock because the
+# agent runs in a background thread.
+conversation_histories = {}
+conversation_histories_lock = Lock()
+
+# Cap on how many messages we retain per conversation so memory does not grow
+# unbounded (kept generous enough for a multi-turn confirmation exchange).
+MAX_HISTORY_MESSAGES = 20
 
 try:
     Config.validate()
@@ -37,9 +50,18 @@ def chat():
         data = request.get_json()
         user_message = data.get('message', '')
         session_id = data.get('session_id', str(time.time()))
+        # Stable conversation id for chat memory. Falls back to the per-message
+        # session id when a client does not send one (memory then simply resets
+        # each message, preserving the previous stateless behavior).
+        conversation_id = data.get('conversation_id') or session_id
 
         if not user_message:
             return jsonify({'error': 'No message provided'}), 400
+
+        # Snapshot the conversation history for this turn (list of LangChain
+        # messages). A copy is used so the background thread reads a stable view.
+        with conversation_histories_lock:
+            chat_history = list(conversation_histories.get(conversation_id, []))
 
         # Create a queue for this session
         progress_queue = Queue()
@@ -58,7 +80,8 @@ def chat():
                             'alienvault_url_lookup': '🛡️ Scanning URL with AlienVault OTX...',
                             'alienvault_file_hash_lookup': '🛡️ Examining file hash in AlienVault OTX...',
                             'alienvault_cve_lookup': '🛡️ Retrieving CVE intelligence from AlienVault OTX...',
-                            'splunk_siem_lookup': '📊 Searching internal SIEM logs with Splunk...'
+                            'splunk_siem_lookup': '📊 Searching internal SIEM logs with Splunk...',
+                            'create_jira_issue': '🎫 Preparing Jira issue...'
                         }
 
                         progress_message = messages.get(tool_name, f'🔍 Querying {tool_name}...')
@@ -70,7 +93,16 @@ def chat():
                 for tool in agent.tools:
                     tool._run = create_wrapper(tool._run, tool.name)
 
-                response = agent.query(user_message)
+                response = agent.query(user_message, chat_history=chat_history)
+
+                # Persist this turn so later messages (e.g. a Jira confirmation)
+                # have the earlier context. Trim to the most recent messages.
+                with conversation_histories_lock:
+                    history = conversation_histories.get(conversation_id, [])
+                    history.append(HumanMessage(content=user_message))
+                    history.append(AIMessage(content=response))
+                    conversation_histories[conversation_id] = history[-MAX_HISTORY_MESSAGES:]
+
                 progress_queue.put({'type': 'complete', 'response': response})
             except Exception as e:
                 progress_queue.put({'type': 'error', 'message': str(e)})
