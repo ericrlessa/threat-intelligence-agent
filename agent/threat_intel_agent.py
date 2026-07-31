@@ -1,3 +1,5 @@
+import asyncio
+
 from langchain_openai import ChatOpenAI
 from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain.prompts import ChatPromptTemplate, MessagesPlaceholder
@@ -28,6 +30,11 @@ class ThreatIntelligenceAgent:
             AlienVaultFileHashTool(),
             AlienVaultCVETool()
         ]
+
+        # Optionally connect to the Microsoft Sentinel MCP server and register
+        # any tools it exposes. Failures are non-fatal so the agent still starts.
+        if Config.SENTINEL_MCP_ENABLED:
+            self.tools.extend(self._load_sentinel_mcp_tools())
 
         system_prompt = """You are a Threat Intelligence Assistant specialized in cybersecurity investigation.
 
@@ -69,6 +76,62 @@ Always be professional and security-focused in your responses."""
             verbose=True,
             handle_parsing_errors=True
         )
+
+    def _load_sentinel_mcp_tools(self):
+        """Connect to the Sentinel MCP server and return its tools as LangChain tools.
+
+        This is a minimal connection test: it opens a streamable-HTTP session to
+        the configured MCP endpoint and pulls the tool list. Any failure (missing
+        dependency, auth, network) is logged and swallowed so the agent still starts.
+        """
+        try:
+            from langchain_mcp_adapters.client import MultiServerMCPClient
+        except ImportError:
+            print("[Sentinel MCP] langchain-mcp-adapters not installed; skipping MCP tools.")
+            return []
+
+        connection = {
+            "transport": "streamable_http",
+            "url": Config.SENTINEL_MCP_URL,
+        }
+        if Config.SENTINEL_MCP_TOKEN:
+            connection["headers"] = {
+                "Authorization": f"Bearer {Config.SENTINEL_MCP_TOKEN}"
+            }
+
+        async def _fetch():
+            client = MultiServerMCPClient({"sentinel": connection})
+            return await client.get_tools()
+
+        try:
+            tools = asyncio.run(_fetch())
+            print(f"[Sentinel MCP] Connected to {Config.SENTINEL_MCP_URL}; "
+                  f"loaded {len(tools)} tool(s): {[t.name for t in tools]}")
+            return tools
+        except BaseException as e:
+            # MCP client raises errors inside a TaskGroup ExceptionGroup, whose
+            # top-level message hides the real cause; unwrap it for a useful log.
+            for cause in self._flatten_exception(e):
+                print(f"[Sentinel MCP] Could not connect to {Config.SENTINEL_MCP_URL}: "
+                      f"{type(cause).__name__}: {cause}")
+                # On an auth failure the server names the resource/scope it wants
+                # in the WWW-Authenticate header — surface it to help configure the token.
+                response = getattr(cause, "response", None)
+                if response is not None:
+                    challenge = response.headers.get("WWW-Authenticate")
+                    if challenge:
+                        print(f"[Sentinel MCP] WWW-Authenticate: {challenge}")
+            return []
+
+    @staticmethod
+    def _flatten_exception(exc):
+        """Yield the leaf exceptions of a (possibly nested) ExceptionGroup."""
+        subs = getattr(exc, "exceptions", None)
+        if subs:
+            for sub in subs:
+                yield from ThreatIntelligenceAgent._flatten_exception(sub)
+        else:
+            yield exc
 
     def query(self, user_input: str, chat_history=None) -> str:
         try:

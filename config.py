@@ -21,6 +21,11 @@ class Config:
     JIRA_ISSUE_TYPE_ID = os.getenv('JIRA_ISSUE_TYPE_ID', '10010')  # default issue type id
     JIRA_LABELS = os.getenv('JIRA_LABELS', 'threat-intel,ioc')     # comma-separated labels
 
+    # Microsoft Sentinel MCP configuration (optional; used to load remote MCP tools)
+    SENTINEL_MCP_URL = os.getenv('SENTINEL_MCP_URL', 'https://sentinel.microsoft.com/mcp/data-exploration')
+    SENTINEL_MCP_TOKEN = os.getenv('SENTINEL_MCP_TOKEN')  # Entra ID bearer token, if required
+    SENTINEL_MCP_ENABLED = os.getenv('SENTINEL_MCP_ENABLED', 'true').lower() == 'true'
+
     @classmethod
     def validate(cls):
         missing = []
