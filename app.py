@@ -57,7 +57,8 @@ def chat():
                             'alienvault_domain_lookup': '🛡️ Investigating domain in AlienVault OTX...',
                             'alienvault_url_lookup': '🛡️ Scanning URL with AlienVault OTX...',
                             'alienvault_file_hash_lookup': '🛡️ Examining file hash in AlienVault OTX...',
-                            'alienvault_cve_lookup': '🛡️ Retrieving CVE intelligence from AlienVault OTX...'
+                            'alienvault_cve_lookup': '🛡️ Retrieving CVE intelligence from AlienVault OTX...',
+                            'splunk_siem_lookup': '📊 Searching internal SIEM logs with Splunk...'
                         }
 
                         progress_message = messages.get(tool_name, f'🔍 Querying {tool_name}...')

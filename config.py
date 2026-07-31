@@ -13,6 +13,22 @@ class Config:
 
     SECRET_KEY = os.getenv('SECRET_KEY', 'dev-secret-key-change-in-production')
 
+    # Splunk SIEM configuration (never hardcode credentials).
+    # Splunk is an optional enrichment source: when it is not configured the
+    # chatbot still works, it simply skips the SIEM Analysis step.
+    SPLUNK_HOST = os.getenv('SPLUNK_HOST')                          # e.g. localhost
+    SPLUNK_PORT = os.getenv('SPLUNK_PORT', '8089')                 # management/REST port
+    SPLUNK_USERNAME = os.getenv('SPLUNK_USERNAME', 'admin')        # REST API user
+    SPLUNK_PASSWORD = os.getenv('SPLUNK_PASSWORD')                 # REST API password
+    # Default search scope. Additional indexes can be added for future
+    # environments without code changes (comma-separated).
+    SPLUNK_INDEX = os.getenv('SPLUNK_INDEX', 'main')
+    SPLUNK_ADDITIONAL_INDEXES = os.getenv('SPLUNK_ADDITIONAL_INDEXES', '')
+    # Allow self-signed certificates in development environments (curl -k).
+    SPLUNK_VERIFY_SSL = os.getenv('SPLUNK_VERIFY_SSL', 'false').lower() in ('1', 'true', 'yes')
+    # Seconds to wait for a dispatched search to complete before timing out.
+    SPLUNK_SEARCH_TIMEOUT = int(os.getenv('SPLUNK_SEARCH_TIMEOUT', '30'))
+
     # Jira configuration (never hardcode credentials)
     JIRA_URL = os.getenv('JIRA_URL')                    # e.g. https://your-domain.atlassian.net
     JIRA_EMAIL = os.getenv('JIRA_EMAIL')                # Jira account email
@@ -33,6 +49,29 @@ class Config:
 
         if missing:
             raise ValueError(f"Missing required environment variables: {', '.join(missing)}")
+
+    @classmethod
+    def splunk_configured(cls) -> bool:
+        """Return True when the minimum Splunk connection settings are present.
+
+        Splunk enrichment is optional; callers use this to skip the SIEM
+        Analysis step gracefully when Splunk is not configured.
+        """
+        return bool(cls.SPLUNK_HOST and cls.SPLUNK_USERNAME and cls.SPLUNK_PASSWORD)
+
+    @classmethod
+    def validate_splunk(cls):
+        """Validate Splunk-specific configuration. Called only when SIEM features are used."""
+        missing = []
+        if not cls.SPLUNK_HOST:
+            missing.append('SPLUNK_HOST')
+        if not cls.SPLUNK_USERNAME:
+            missing.append('SPLUNK_USERNAME')
+        if not cls.SPLUNK_PASSWORD:
+            missing.append('SPLUNK_PASSWORD')
+
+        if missing:
+            raise ValueError(f"Missing required Splunk environment variables: {', '.join(missing)}")
 
     @classmethod
     def validate_jira(cls):
