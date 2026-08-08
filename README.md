@@ -14,6 +14,24 @@ A chatbot designed to assist cybersecurity professionals with Threat Intelligenc
   - File hashes - MD5, SHA1, SHA256 (AlienVault OTX)
   - CVEs (AlienVault OTX)
 
+## Architecture
+
+![Threat Intelligence Agent — System Architecture](docs/architecture.png)
+
+The system is organized into five layers:
+
+1. **User** — a security analyst who drives investigations and approves human-in-the-loop actions.
+2. **Presentation Layer** — a chatbot web UI (HTML/JS) that talks to the backend over REST/HTTP and receives live progress updates via Server-Sent Events (SSE).
+3. **Application Layer (Flask + LangChain)** — the Flask REST API and the LangChain `AgentExecutor` (tool-calling agent) with its tools: AlienVault OTX, VirusTotal, Splunk SIEM, and a confirmation-gated Create Jira Issue tool. The **Human-in-the-Loop** confirmation is an application-layer control (the `confirmed` flag in the Jira tool plus the agent prompt): it drafts the issue, surfaces it to the user through the chatbot, and only creates the ticket after explicit confirmation.
+4. **Reasoning Engine** — the LLM (ChatOpenAI / GPT-4o-mini) reached over the OpenAI tool-calling API for reasoning and summarization.
+5. **External Services** — AlienVault OTX, VirusTotal, Splunk SIEM, and Jira, each reached over REST/HTTPS.
+
+The diagram source is in [`docs/architecture.dot`](docs/architecture.dot) (Graphviz). Regenerate the image with:
+
+```bash
+dot -Tpng -Gdpi=200 docs/architecture.dot -o docs/architecture.png
+```
+
 ## Setup
 
 ### Prerequisites
