@@ -66,6 +66,8 @@ digraph ThreatIntelArchitecture {
             t_jira [label="Create Jira Issue Tool\n(confirmation-gated)", shape=box, style="rounded,filled", fillcolor="#FFE0B2"];
         }
 
+        // Human-in-the-loop is an application-layer control: the confirmation
+        // gating lives in the Jira tool (confirmed flag) and the agent prompt.
         hitl [label="Human-in-the-Loop\nConfirmation\n(draft → confirm → create)", shape=note, style="filled", fillcolor="#FFF3E0", color="#FB8C00"];
     }
 
@@ -119,9 +121,10 @@ digraph ThreatIntelArchitecture {
     agent -> t_splunk;
     agent -> t_jira;
 
-    // HITL note on jira tool — confirmation loops back to the user via the chatbot
-    t_jira -> hitl [style=dashed, color="#FB8C00", arrowhead=none];
-    hitl -> chatbot [style=dashed, color="#FB8C00", label="draft &amp; confirm?", constraint=false];
+    // HITL note lives in the presentation cluster (left side): the confirmation
+    // is what the user sees. It gates the Jira tool and loops back to the chatbot.
+    t_jira -> hitl [style=dashed, color="#FB8C00", arrowhead=none, constraint=false];
+    hitl -> chatbot [style=dashed, color="#FB8C00", label="draft &amp; confirm?"];
 
     // Tools -> external services
     t_av     -> alienvault [label="REST / HTTPS", color="#C62828"];
