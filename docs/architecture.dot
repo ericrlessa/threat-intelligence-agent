@@ -1,0 +1,134 @@
+digraph ThreatIntelArchitecture {
+    // ---- Global layout ----
+    rankdir=LR;
+    splines=polyline;
+    nodesep=0.45;
+    ranksep=1.0;
+    bgcolor="white";
+    fontname="Helvetica";
+    labelloc="t";
+    fontsize=22;
+    label=<<B>Threat Intelligence Agent &#8212; System Architecture</B>>;
+
+    node [fontname="Helvetica", fontsize=12, style="filled", penwidth=1.2];
+    edge [fontname="Helvetica", fontsize=10, color="#555555"];
+
+    // ============================================================
+    // 1. USER
+    // ============================================================
+    subgraph cluster_user {
+        label=<<B>User</B>>;
+        style="rounded,filled";
+        color="#B0BEC5";
+        fillcolor="#ECEFF1";
+        fontsize=13;
+
+        analyst [label="Security Analyst\n(Human-in-the-loop)", shape=box, style="rounded,filled", fillcolor="#CFD8DC"];
+    }
+
+    // ============================================================
+    // 2. PRESENTATION / WEB
+    // ============================================================
+    subgraph cluster_web {
+        label=<<B>Presentation Layer</B>>;
+        style="rounded,filled";
+        color="#90CAF9";
+        fillcolor="#E3F2FD";
+        fontsize=13;
+
+        chatbot [label="Chatbot Web UI\n(HTML / JS / SSE)", shape=box, style="rounded,filled", fillcolor="#BBDEFB"];
+    }
+
+    // ============================================================
+    // 3. APPLICATION / ORCHESTRATION (LangChain)
+    // ============================================================
+    subgraph cluster_app {
+        label=<<B>Application Layer &#8212; Flask + LangChain Framework</B>>;
+        style="rounded,filled";
+        color="#A5D6A7";
+        fillcolor="#E8F5E9";
+        fontsize=13;
+
+        flask [label="Flask REST API\n/chat  /chat/stream\n/export-iocs  /create-jira-tickets", shape=box, style="rounded,filled", fillcolor="#C8E6C9"];
+
+        agent [label="Threat Intelligence Agent\n(LangChain AgentExecutor\n+ tool-calling agent)", shape=box, style="rounded,filled", fillcolor="#A5D6A7"];
+
+        subgraph cluster_tools {
+            label=<<B>LangChain Tools</B>>;
+            style="rounded,filled";
+            color="#C5E1A5";
+            fillcolor="#F1F8E9";
+            fontsize=12;
+
+            t_av   [label="AlienVault OTX\nTools", shape=box, style="rounded,filled", fillcolor="#DCEDC8"];
+            t_vt   [label="VirusTotal\nTool", shape=box, style="rounded,filled", fillcolor="#DCEDC8"];
+            t_splunk [label="Splunk SIEM\nTool", shape=box, style="rounded,filled", fillcolor="#DCEDC8"];
+            t_jira [label="Create Jira Issue Tool\n(confirmation-gated)", shape=box, style="rounded,filled", fillcolor="#FFE0B2"];
+        }
+
+        hitl [label="Human-in-the-Loop\nConfirmation\n(draft → confirm → create)", shape=note, style="filled", fillcolor="#FFF3E0", color="#FB8C00"];
+    }
+
+    // ============================================================
+    // 4. LLM
+    // ============================================================
+    subgraph cluster_llm {
+        label=<<B>Reasoning Engine</B>>;
+        style="rounded,filled";
+        color="#CE93D8";
+        fillcolor="#F3E5F5";
+        fontsize=13;
+
+        llm [label="LLM\n(ChatOpenAI – GPT-4o-mini)\nReasoning &amp; Summarization", shape=box, style="rounded,filled", fillcolor="#E1BEE7"];
+    }
+
+    // ============================================================
+    // 5. EXTERNAL SERVICES
+    // ============================================================
+    subgraph cluster_ext {
+        label=<<B>External Threat Intelligence &amp; Enterprise Services</B>>;
+        style="rounded,filled";
+        color="#EF9A9A";
+        fillcolor="#FFEBEE";
+        fontsize=13;
+
+        alienvault [label="AlienVault OTX\n(Open Threat Exchange)", shape=cylinder, style="filled", fillcolor="#FFCDD2"];
+        virustotal [label="VirusTotal\n(Threat Reputation)", shape=cylinder, style="filled", fillcolor="#FFCDD2"];
+        splunk     [label="Splunk SIEM\n(Internal Logs)", shape=cylinder, style="filled", fillcolor="#FFCDD2"];
+        jira       [label="Jira\n(Ticket Management)", shape=cylinder, style="filled", fillcolor="#FFCDD2"];
+    }
+
+    // ============================================================
+    // EDGES
+    // ============================================================
+    // User <-> Web
+    analyst -> chatbot [label="uses (browser)", dir=both];
+
+    // Web <-> Flask
+    chatbot -> flask  [label="REST / HTTP\n+ SSE (progress)", dir=both];
+
+    // Flask -> Agent
+    flask -> agent [label="invoke query\n(chat memory)", dir=both];
+
+    // Agent <-> LLM
+    agent -> llm [label="OpenAI API\n(tool-calling)", dir=both, color="#8E24AA"];
+
+    // Agent -> tools
+    agent -> t_av;
+    agent -> t_vt;
+    agent -> t_splunk;
+    agent -> t_jira;
+
+    // HITL note on jira tool — confirmation loops back to the user via the chatbot
+    t_jira -> hitl [style=dashed, color="#FB8C00", arrowhead=none];
+    hitl -> chatbot [style=dashed, color="#FB8C00", label="draft &amp; confirm?", constraint=false];
+
+    // Tools -> external services
+    t_av     -> alienvault [label="REST / HTTPS", color="#C62828"];
+    t_vt     -> virustotal [label="REST / HTTPS", color="#C62828"];
+    t_splunk -> splunk     [label="Splunk REST API\nHTTPS (Basic Auth)", color="#C62828"];
+    t_jira   -> jira       [label="Jira REST API v3\nHTTPS", color="#C62828"];
+
+    // Direct Flask -> Jira bulk ticket + export flow (button-driven)
+    flask -> jira [label="bulk tickets (REST)", style=dashed, color="#C62828", constraint=false];
+}
