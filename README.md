@@ -65,12 +65,42 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-5. Edit the `.env` file and add your API keys:
+5. Edit the `.env` file and configure the environment variables:
 ```
+# --- API Keys (required) ---
 OPENAI_API_KEY=your_openai_api_key_here
 VIRUSTOTAL_API_KEY=your_virustotal_api_key_here
 ALIENVAULT_API_KEY=your_alienvault_api_key_here
+
+# --- LLM Configuration ---
+LLM_MODEL=gpt-4o-mini
+LLM_TEMPERATURE=0.3
+
+# --- Splunk SIEM Configuration (optional) ---
+# Enables the "SIEM Analysis" step. When unset, the chatbot still works and
+# simply skips the SIEM step.
+SPLUNK_HOST=localhost
+SPLUNK_PORT=8089
+SPLUNK_USERNAME=admin
+SPLUNK_PASSWORD=your_splunk_password_here
+# Default search scope; add more comma-separated indexes as needed.
+SPLUNK_INDEX=main
+SPLUNK_ADDITIONAL_INDEXES=
+# Allow self-signed certificates in development (curl -k equivalent).
+SPLUNK_VERIFY_SSL=false
+# Seconds to wait for a dispatched search to complete.
+SPLUNK_SEARCH_TIMEOUT=30
+
+# --- Jira Configuration (required only for the "Create Jira Tickets" feature) ---
+JIRA_URL=https://your-domain.atlassian.net
+JIRA_EMAIL=email@example.com
+JIRA_API_TOKEN=your_jira_api_token_here
+JIRA_PROJECT_KEY=SEC
+JIRA_ISSUE_TYPE_ID=10010
+JIRA_LABELS=threat-intel,ioc
 ```
+
+> The three API keys are the only required variables. Splunk and Jira settings are optional — the app runs without them and simply disables the SIEM and Jira ticket features. A `SECRET_KEY` can also be set for the Flask session (defaults to a development value if omitted).
 
 ### Running the Application
 
